@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BookOpenCheck,
+  Clock,
   GitBranch,
+  Keyboard,
   Library,
   Lock,
   Moon,
@@ -20,10 +22,11 @@ import {
   type ThemeMode,
 } from './utils/storage';
 import { LibraryView } from './components/LibraryView';
-import { MockExamBank } from './components/MockExamBank';
+import { MockExamBank, type BankTab } from './components/MockExamBank';
 import { PasswordGate } from './components/PasswordGate';
 import { ProofMapView } from './components/ProofMapView';
 import { ProvenanceDrawer } from './components/ProvenanceDrawer';
+import { ProgressRing } from './components/UiPrimitives';
 
 function readInitialView(): AppView {
   if (typeof window === 'undefined') return 'mockbank';
@@ -42,8 +45,12 @@ export function App() {
   const [practice, setPractice] = useState<PracticeState>(() => loadPracticeState());
   const [drawerTarget, setDrawerTarget] = useState<DrawerTarget | null>(null);
   const [jumpQuestionId, setJumpQuestionId] = useState<string | null>(null);
+  const [mockSeedTab, setMockSeedTab] = useState<BankTab | undefined>(undefined);
+  const [mockTabJumpNonce, setMockTabJumpNonce] = useState<number>(0);
   const [quickOpen, setQuickOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [quickQuery, setQuickQuery] = useState('');
+  const [mobileQuizFocus, setMobileQuizFocus] = useState(false);
 
   useEffect(() => {
     saveTheme(theme);
@@ -94,17 +101,43 @@ export function App() {
   }, [unlocked]);
 
   useEffect(() => {
+    if (view !== 'mockbank') {
+      setMobileQuizFocus(false);
+    }
+  }, [view]);
+
+  useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
+        setShortcutsOpen(false);
         setQuickOpen((v) => !v);
-      } else if (e.key === 'Escape' && quickOpen) {
+        return;
+      }
+      if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const el = e.target as HTMLElement | null;
+        if (
+          el &&
+          (el.tagName === 'INPUT' ||
+            el.tagName === 'TEXTAREA' ||
+            el.tagName === 'SELECT' ||
+            el.isContentEditable)
+        ) {
+          return;
+        }
+        e.preventDefault();
         setQuickOpen(false);
+        setShortcutsOpen((v) => !v);
+        return;
+      }
+      if (e.key === 'Escape') {
+        if (quickOpen) setQuickOpen(false);
+        if (shortcutsOpen) setShortcutsOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [quickOpen]);
+  }, [quickOpen, shortcutsOpen]);
 
   const switchView = useCallback((next: AppView) => {
     setView(next);
@@ -132,6 +165,41 @@ export function App() {
     },
     [switchView],
   );
+
+  const handleJumpMockTab = useCallback(
+    (tab: BankTab) => {
+      switchView('mockbank');
+      setMockSeedTab(tab);
+      setMockTabJumpNonce((n) => n + 1);
+    },
+    [switchView],
+  );
+
+  const topbarStats = useMemo(() => {
+    const total = dataset?.summary.totalQuestions ?? 0;
+    const now = Date.now();
+    let done = 0;
+    let srsDue = 0;
+    if (dataset) {
+      for (const q of dataset.questions) {
+        if (
+          practice.doneKeys[q.id] ||
+          practice.submittedKeys[q.id] ||
+          practice.selfRatings[q.id]
+        ) {
+          done += 1;
+        }
+        const due = practice.srsNextDue[q.id];
+        if (due !== undefined && due <= now) srsDue += 1;
+      }
+    }
+    const subs = practice.paperSubmissions;
+    const avgAcc =
+      subs.length > 0
+        ? Math.round(subs.reduce((s, r) => s + r.accuracyPct, 0) / subs.length)
+        : null;
+    return { total, done, srsDue, avgAcc };
+  }, [dataset, practice]);
 
   const quickResults = useMemo(() => {
     const kw = quickQuery.trim().toLowerCase();
@@ -181,7 +249,7 @@ export function App() {
   }
 
   return (
-    <div className="app-shell">
+    <div className={mobileQuizFocus ? 'app-shell app-shell--quiz-focus' : 'app-shell'}>
       <header className="topbar">
         <div className="topbar__inner">
           <div className="brand-link" onClick={() => switchView('mockbank')} role="button" tabIndex={0}>
@@ -194,43 +262,92 @@ export function App() {
             </span>
           </div>
 
-          <nav className="topnav" aria-label="主功能导航">
+          <nav className="primary-tabs" role="tablist" aria-label="主功能导航">
             <button
               type="button"
-              className={view === 'mockbank' ? 'topnav__btn topnav__btn--active' : 'topnav__btn'}
+              role="tab"
+              aria-selected={view === 'mockbank'}
+              className="primary-tab"
               onClick={() => switchView('mockbank')}
             >
-              <BookOpenCheck size={15} />
-              <span>全文献刷题</span>
+              <BookOpenCheck size={15} aria-hidden="true" />
+              <span>在线刷题</span>
             </button>
             <button
               type="button"
-              className={view === 'proofmap' ? 'topnav__btn topnav__btn--active' : 'topnav__btn'}
+              role="tab"
+              aria-selected={view === 'proofmap'}
+              className="primary-tab"
               onClick={() => switchView('proofmap')}
             >
-              <GitBranch size={15} />
+              <GitBranch size={15} aria-hidden="true" />
               <span>证明脉络</span>
             </button>
             <button
               type="button"
-              className={view === 'library' ? 'topnav__btn topnav__btn--active' : 'topnav__btn'}
+              role="tab"
+              aria-selected={view === 'library'}
+              className="primary-tab"
               onClick={() => switchView('library')}
             >
-              <Library size={15} />
+              <Library size={15} aria-hidden="true" />
               <span>{PDF_CATALOG.length} 份原件直读</span>
             </button>
           </nav>
 
           <div className="topbar__actions">
+            {topbarStats.srsDue > 0 && (
+              <button
+                type="button"
+                className="srs-due-pill mono"
+                onClick={() => handleJumpMockTab('srs')}
+                title="点击进入到期错题 SRS 间隔复习队列"
+              >
+                <Clock size={13} aria-hidden="true" />
+                <span>SRS 待复 {topbarStats.srsDue}</span>
+              </button>
+            )}
+
+            {dataset && (
+              <button
+                type="button"
+                className="progress-widget"
+                onClick={() => switchView('mockbank')}
+                title="查看刷题总进度与正确率"
+              >
+                <ProgressRing value={topbarStats.done} max={Math.max(1, topbarStats.total)} />
+                <span className="progress-widget__pair mono">
+                  <strong>{topbarStats.done}</strong>
+                  <span>/{topbarStats.total}</span>
+                </span>
+                {topbarStats.avgAcc !== null && (
+                  <>
+                    <span className="progress-widget__sep">|</span>
+                    <span className="progress-widget__acc mono">均 {topbarStats.avgAcc}%</span>
+                  </>
+                )}
+              </button>
+            )}
+
             <button
               type="button"
-              className="btn btn--secondary btn--sm"
+              className="topbar-search-btn"
               onClick={() => setQuickOpen(true)}
               title={`全局检索题目、定理与 ${PDF_CATALOG.length} 份加密文献`}
             >
-              <Search size={14} />
+              <Search size={14} aria-hidden="true" />
               <span className="hide-mobile">全局检索</span>
               <kbd className="kbd mono hide-mobile">Ctrl K</kbd>
+            </button>
+
+            <button
+              type="button"
+              className="icon-btn topbar-help-btn"
+              aria-label="查看键盘快捷键"
+              title="键盘快捷键说明"
+              onClick={() => setShortcutsOpen(true)}
+            >
+              <Keyboard size={15} aria-hidden="true" />
             </button>
 
             <button
@@ -248,7 +365,7 @@ export function App() {
               onClick={() => lockVault()}
               title="锁定加密文档库并清除内存密钥"
             >
-              <Lock size={14} />
+              <Lock size={14} aria-hidden="true" />
               <span className="hide-mobile">锁定</span>
             </button>
           </div>
@@ -274,6 +391,9 @@ export function App() {
             onOpenDrawer={setDrawerTarget}
             jumpQuestionId={jumpQuestionId}
             onClearJump={() => setJumpQuestionId(null)}
+            initialTab={mockSeedTab}
+            tabJumpNonce={mockTabJumpNonce}
+            onQuizFocusChange={setMobileQuizFocus}
           />
         )}
 
@@ -289,10 +409,45 @@ export function App() {
         {view === 'library' && <LibraryView />}
       </main>
 
+      {/* Mobile Bottom Navigation */}
+      <nav className="mobile-bottom-nav" role="tablist" aria-label="移动端底部导航">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={view === 'mockbank'}
+          className="mobile-bottom-nav__btn"
+          onClick={() => switchView('mockbank')}
+        >
+          <BookOpenCheck size={17} aria-hidden="true" />
+          <span>在线刷题</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={view === 'proofmap'}
+          className="mobile-bottom-nav__btn"
+          onClick={() => switchView('proofmap')}
+        >
+          <GitBranch size={17} aria-hidden="true" />
+          <span>证明脉络</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={view === 'library'}
+          className="mobile-bottom-nav__btn"
+          onClick={() => switchView('library')}
+        >
+          <Library size={17} aria-hidden="true" />
+          <span>原件直读</span>
+        </button>
+      </nav>
+
       <ProvenanceDrawer target={drawerTarget} onClose={() => setDrawerTarget(null)} />
 
+      {/* Quick Search Command Palette (Ctrl+K) */}
       {quickOpen && (
-        <div className="modal-scrim" onClick={() => setQuickOpen(false)} role="dialog" aria-modal="true">
+        <div className="modal-scrim" onClick={() => setQuickOpen(false)} role="dialog" aria-modal="true" aria-label="全局快速检索">
           <div className="panel panel--framed quick-modal" onClick={(e) => e.stopPropagation()}>
             <div className="quick-modal__bar">
               <Search size={16} />
@@ -304,7 +459,7 @@ export function App() {
                 value={quickQuery}
                 onChange={(e) => setQuickQuery(e.target.value)}
               />
-              <button type="button" className="icon-btn icon-btn--sm" onClick={() => setQuickOpen(false)}>
+              <button type="button" className="icon-btn icon-btn--sm" onClick={() => setQuickOpen(false)} aria-label="关闭快速检索">
                 <X size={15} />
               </button>
             </div>
@@ -337,7 +492,7 @@ export function App() {
 
                   {quickResults.docs.length > 0 && (
                     <div className="quick-group">
-                      <div className="quick-group__title">匹配论文原件 PDF</div>
+                      <div className="quick-group__title">匹配原件 PDF</div>
                       {quickResults.docs.map((d) => (
                         <button
                           key={d.id}
@@ -365,6 +520,53 @@ export function App() {
                   )}
                 </>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Keyboard Shortcuts Help Modal (?) */}
+      {shortcutsOpen && (
+        <div
+          className="modal-scrim"
+          onClick={() => setShortcutsOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="键盘快捷键说明"
+        >
+          <div className="panel panel--framed shortcuts-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="shortcuts-modal__head">
+              <strong>键盘快捷键</strong>
+              <button
+                type="button"
+                className="icon-btn icon-btn--sm"
+                onClick={() => setShortcutsOpen(false)}
+                aria-label="关闭快捷键说明"
+              >
+                <X size={15} />
+              </button>
+            </div>
+            <div className="shortcuts-modal__body">
+              <div className="shortcut-row">
+                <kbd className="kbd mono shortcut-row__key">← / →</kbd>
+                <span className="shortcut-row__desc">在刷题视图切换上一题与下一题</span>
+              </div>
+              <div className="shortcut-row">
+                <kbd className="kbd mono shortcut-row__key">A – D / 1 – 4</kbd>
+                <span className="shortcut-row__desc">快速点选选择题对应选项</span>
+              </div>
+              <div className="shortcut-row">
+                <kbd className="kbd mono shortcut-row__key">Ctrl + K</kbd>
+                <span className="shortcut-row__desc">打开全局快速检索面板</span>
+              </div>
+              <div className="shortcut-row">
+                <kbd className="kbd mono shortcut-row__key">?</kbd>
+                <span className="shortcut-row__desc">打开或关闭快捷键说明窗口</span>
+              </div>
+              <div className="shortcut-row">
+                <kbd className="kbd mono shortcut-row__key">Esc</kbd>
+                <span className="shortcut-row__desc">关闭当前抽屉、弹窗或移动端答题卡</span>
+              </div>
             </div>
           </div>
         </div>

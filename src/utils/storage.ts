@@ -39,6 +39,7 @@ export function createEmptyPracticeState(): PracticeState {
     srsNextDue: {},
     srsStreak: {},
     attemptHistory: {},
+    paperRounds: {},
     paperSubmissions: [],
   };
 }
@@ -51,6 +52,12 @@ export function loadPracticeState(): PracticeState {
     return {
       ...createEmptyPracticeState(),
       ...parsed,
+      paperRounds: parsed.paperRounds ?? {},
+      paperSubmissions: (parsed.paperSubmissions ?? []).map((s) => ({
+        ...s,
+        round: s.round ?? 1,
+        totalQuestions: s.totalQuestions ?? Math.max(1, s.objectiveTotal + s.openRated),
+      })),
     };
   } catch {
     return createEmptyPracticeState();

@@ -1,0 +1,40 @@
+{
+  "id": "/aerial-control-study-studio/",
+  "name": "多旋翼与双臂空中操作证明及文献题库 — Aerial Control Study Studio",
+  "short_name": "空操控制题库",
+  "description": "多旋翼与双臂空中操作主论文、开源教材讲义与本地参考文献分步证明离线刷题工作台。",
+  "start_url": "/aerial-control-study-studio/?view=mockbank",
+  "scope": "/aerial-control-study-studio/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#FFF6E6",
+  "theme_color": "#FFF6E6",
+  "lang": "zh-CN",
+  "categories": ["education", "books", "productivity"],
+  "icons": [
+    {
+      "src": "/aerial-control-study-studio/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/aerial-control-study-studio/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/aerial-control-study-studio/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/aerial-control-study-studio/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

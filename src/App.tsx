@@ -2,31 +2,36 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BookOpenCheck,
   Clock,
+  CloudMoon,
   GitBranch,
   Keyboard,
   Library,
   Lock,
   Moon,
+  RefreshCw,
   Search,
   Sun,
+  Waves,
   X,
 } from 'lucide-react';
 import { PDF_CATALOG } from './data/pdfCatalog.generated';
 import type { AppView, DrawerTarget, PracticeState, StudyDataset } from './types/study';
 import { lockVault, onVaultLock, tryRestoreVaultSession } from './utils/cryptoVault';
+import { loadPracticeState, savePracticeState } from './utils/storage';
 import {
-  loadPracticeState,
-  loadTheme,
-  savePracticeState,
-  saveTheme,
-  type ThemeMode,
-} from './utils/storage';
+  THEME_CYCLE,
+  THEME_META,
+  applyThemeToDom,
+  cycleThemeManually,
+  loadEffectiveTheme,
+  type EffectiveThemeResult,
+} from './utils/themeSchedule';
 import { LibraryView } from './components/LibraryView';
 import { MockExamBank, type BankTab } from './components/MockExamBank';
 import { PasswordGate } from './components/PasswordGate';
 import { ProofMapView } from './components/ProofMapView';
 import { ProvenanceDrawer } from './components/ProvenanceDrawer';
-import { ProgressRing } from './components/UiPrimitives';
+import { ProgressRing, ToastNotice } from './components/UiPrimitives';
 
 function readInitialView(): AppView {
   if (typeof window === 'undefined') return 'mockbank';
@@ -36,7 +41,11 @@ function readInitialView(): AppView {
 }
 
 export function App() {
-  const [theme, setTheme] = useState<ThemeMode>(() => loadTheme());
+  const [themeState, setThemeState] = useState<EffectiveThemeResult>(() => loadEffectiveTheme());
+  const theme = themeState.theme;
+  const [globalToast, setGlobalToast] = useState<string | null>(null);
+  const [swWaitingWorker, setSwWaitingWorker] = useState<ServiceWorker | null>(null);
+  const [scrolled, setScrolled] = useState(false);
   const [authReady, setAuthReady] = useState(false);
   const [unlocked, setUnlocked] = useState(false);
   const [view, setView] = useState<AppView>(() => readInitialView());
@@ -53,8 +62,65 @@ export function App() {
   const [mobileQuizFocus, setMobileQuizFocus] = useState(false);
 
   useEffect(() => {
-    saveTheme(theme);
+    applyThemeToDom(theme);
   }, [theme]);
+
+  useEffect(() => {
+    const syncByBeijingClock = () => {
+      const next = loadEffectiveTheme();
+      setThemeState((prev) => {
+        if (prev.theme !== next.theme) {
+          const root = document.documentElement;
+          root.classList.add('theme-switching');
+          applyThemeToDom(next.theme);
+          window.requestAnimationFrame(() => {
+            window.requestAnimationFrame(() => {
+              root.classList.remove('theme-switching');
+            });
+          });
+          setGlobalToast(
+            `北京时间 ${next.scheduled.timeLabel}（${next.scheduled.slotLabel}），已自动切换至：${THEME_META[next.theme].label}`,
+          );
+          window.setTimeout(() => setGlobalToast(null), 3000);
+          return next;
+        }
+        if (
+          prev.isManual !== next.isManual ||
+          prev.scheduled.slotKey !== next.scheduled.slotKey ||
+          prev.scheduled.timeLabel !== next.scheduled.timeLabel
+        ) {
+          return next;
+        }
+        return prev;
+      });
+    };
+
+    const timerId = window.setInterval(syncByBeijingClock, 20000);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') syncByBeijingClock();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearInterval(timerId);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, []);
+
+  useEffect(() => {
+    const onSwUpdate = (ev: Event) => {
+      const customEv = ev as CustomEvent<{ waiting?: ServiceWorker }>;
+      if (customEv.detail?.waiting) setSwWaitingWorker(customEv.detail.waiting);
+    };
+    window.addEventListener('aerial-control-sw-update', onSwUpdate);
+    return () => window.removeEventListener('aerial-control-sw-update', onSwUpdate);
+  }, []);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 4);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -226,7 +292,31 @@ export function App() {
     return { qs, docs };
   }, [quickQuery, dataset]);
 
-  const toggleTheme = () => setTheme((t) => (t === 'dark' ? 'light' : 'dark'));
+  const toggleTheme = useCallback(() => {
+    const root = document.documentElement;
+    root.classList.add('theme-switching');
+    const next = cycleThemeManually(themeState.theme);
+    applyThemeToDom(next.theme);
+    setThemeState(next);
+    setGlobalToast(
+      next.isManual
+        ? `已手动切换至：${THEME_META[next.theme].label}（当前时段内有效，下一北京时间时段自动恢复）`
+        : `已恢复当前北京时间自动主题：${THEME_META[next.theme].label}`,
+    );
+    window.setTimeout(() => setGlobalToast(null), 2600);
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        root.classList.remove('theme-switching');
+      });
+    });
+  }, [themeState.theme]);
+
+  const nextTheme = THEME_CYCLE[(THEME_CYCLE.indexOf(theme) + 1) % THEME_CYCLE.length];
+  const themeTooltip = `当前：${THEME_META[theme].label}（${
+    themeState.isManual ? '手动覆盖' : '自动'
+  } · 北京时间 ${themeState.scheduled.timeLabel} ${themeState.scheduled.slotLabel}）· 点击切换至「${
+    THEME_META[nextTheme].short
+  }」`;
 
   if (!authReady) {
     return (
@@ -240,17 +330,21 @@ export function App() {
 
   if (!unlocked) {
     return (
-      <PasswordGate
-        theme={theme}
-        onToggleTheme={toggleTheme}
-        onUnlocked={() => setUnlocked(true)}
-      />
+      <>
+        <ToastNotice message={globalToast} />
+        <PasswordGate
+          theme={theme}
+          onToggleTheme={toggleTheme}
+          onUnlocked={() => setUnlocked(true)}
+        />
+      </>
     );
   }
 
   return (
     <div className={mobileQuizFocus ? 'app-shell app-shell--quiz-focus' : 'app-shell'}>
-      <header className="topbar">
+      <ToastNotice message={globalToast} />
+      <header className={scrolled ? 'topbar topbar--scrolled' : 'topbar'}>
         <div className="topbar__inner">
           <div className="brand-link" onClick={() => switchView('mockbank')} role="button" tabIndex={0}>
             <span className="brand-stamp" aria-hidden="true">
@@ -352,11 +446,21 @@ export function App() {
 
             <button
               type="button"
-              className="icon-btn"
-              aria-label={theme === 'dark' ? '切换浅色纸面模式' : '切换深色炭纸模式'}
+              className="theme-cycle-btn"
+              aria-label={themeTooltip}
+              title={themeTooltip}
               onClick={toggleTheme}
             >
-              {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+              {theme === 'suncoast' ? (
+                <Waves size={16} aria-hidden="true" />
+              ) : theme === 'suncoast-dark' ? (
+                <CloudMoon size={16} aria-hidden="true" />
+              ) : theme === 'light' ? (
+                <Sun size={16} aria-hidden="true" />
+              ) : (
+                <Moon size={16} aria-hidden="true" />
+              )}
+              <span>{THEME_META[theme].short}</span>
             </button>
 
             <button
@@ -569,6 +673,27 @@ export function App() {
               </div>
             </div>
           </div>
+        </div>
+      )}
+      {swWaitingWorker && (
+        <div className="sw-update-toast" role="status" aria-live="polite">
+          <span>发现新版本内容已就绪</span>
+          <button
+            type="button"
+            className="btn btn--primary btn--xs"
+            onClick={() => swWaitingWorker.postMessage({ type: 'SKIP_WAITING' })}
+          >
+            <RefreshCw size={13} aria-hidden="true" />
+            <span>点击刷新</span>
+          </button>
+          <button
+            type="button"
+            className="icon-btn icon-btn--sm"
+            aria-label="稍后刷新"
+            onClick={() => setSwWaitingWorker(null)}
+          >
+            <X size={14} aria-hidden="true" />
+          </button>
         </div>
       )}
     </div>

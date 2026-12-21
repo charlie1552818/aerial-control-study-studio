@@ -4280,3 +4280,61 @@ button:active:not(:disabled) {
     animation-duration: 0.01ms !important;
   }
 }
+
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition: none !important;
+  animation-duration: 0.01ms !important;
+}
+
+.topbar--scrolled {
+  box-shadow: var(--shadow-sm);
+}
+
+.theme-cycle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-btn);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--text-12);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.theme-cycle-btn:hover {
+  background: var(--color-surface-2);
+}
+
+.sw-update-toast {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: var(--z-toast);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-border-strong);
+  box-shadow: var(--shadow-lg);
+  font-size: var(--text-13);
+  font-weight: 600;
+}
+
+@media (max-width: 768px) {
+  .sw-update-toast {
+    left: 12px;
+    right: 12px;
+    bottom: 70px;
+    justify-content: space-between;
+  }
+}

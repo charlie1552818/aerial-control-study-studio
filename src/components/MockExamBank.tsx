@@ -156,7 +156,7 @@ function downloadTextFile(filename: string, content: string): void {
 
 function buildWrongBookMarkdown(questions: StudyQuestion[], practice: PracticeState): string {
   const lines: string[] = [
-    '# 多旋翼与双臂空中操作证明及文献题库错题本',
+    '# 无人机参数辨识错题本',
     '',
     `导出日期：${new Date().toISOString().slice(0, 10)}，共收录 ${questions.length} 道错题。`,
     '',

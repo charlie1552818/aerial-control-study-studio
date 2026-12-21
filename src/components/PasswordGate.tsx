@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { CloudMoon, Eye, EyeOff, KeyRound, Lock, Moon, ShieldCheck, Sun, Waves } from 'lucide-react';
 import { THEME_CYCLE, THEME_META, type ThemeMode } from '../utils/themeSchedule';
 import { unlockVault } from '../utils/cryptoVault';
+import { BrandMarkIcon } from './UiPrimitives';
 
 interface PasswordGateProps {
   theme: ThemeMode;
@@ -46,12 +47,9 @@ export function PasswordGate({ theme, onToggleTheme, onUnlocked }: PasswordGateP
       <div className="gate-topbar">
         <div className="brand-link">
           <span className="brand-stamp" aria-hidden="true">
-            AC
+            <BrandMarkIcon />
           </span>
-          <span className="brand-copy">
-            <span className="brand-title">多旋翼与双臂空中操作证明及文献题库</span>
-            <span className="brand-sub">Aerial Control Study Studio</span>
-          </span>
+          <span className="brand-title">无人机参数辨识</span>
         </div>
 
         <button
@@ -84,7 +82,7 @@ export function PasswordGate({ theme, onToggleTheme, onUnlocked }: PasswordGateP
             </span>
             <div>
               <h1 id="gate-title" className="gate-card__title">
-                输入访问密码解锁 38 份加密文献题库与原文高亮切片
+                输入访问密码解锁无人机参数辨识 38 份加密文献题库与原文高亮切片
               </h1>
               <p className="gate-card__desc">
                 站内收录四篇空中操作与多旋翼控制主论文、七份经典开源教材讲义与二十七篇本地参考文献，全部 PDF 均经 AES-256-GCM 加密，验证通过后在浏览器本地内存中解密并绘制原文高亮切片。

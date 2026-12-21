@@ -1,8 +1,8 @@
 {
   "id": "/aerial-control-study-studio/",
-  "name": "多旋翼与双臂空中操作证明及文献题库 — Aerial Control Study Studio",
-  "short_name": "空操控制题库",
-  "description": "多旋翼与双臂空中操作主论文、开源教材讲义与本地参考文献分步证明离线刷题工作台。",
+  "name": "无人机参数辨识",
+  "short_name": "无人机参数辨识",
+  "description": "无人机参数辨识主论文、开源教材讲义与参考文献分步证明刷题工作台。",
   "start_url": "/aerial-control-study-studio/?view=mockbank",
   "scope": "/aerial-control-study-studio/",
   "display": "standalone",

@@ -492,3 +492,21 @@ export function ToastNotice({ message }: { message: string | null }) {
     </div>
   );
 }
+
+/** ds-exam-studio style monochrome geometric quadrotor mark */
+export function BrandMarkIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="5.5" cy="5.5" r="2.9" stroke="currentColor" strokeWidth="2" />
+      <circle cx="18.5" cy="5.5" r="2.9" stroke="currentColor" strokeWidth="2" />
+      <circle cx="5.5" cy="18.5" r="2.9" stroke="currentColor" strokeWidth="2" />
+      <circle cx="18.5" cy="18.5" r="2.9" stroke="currentColor" strokeWidth="2" />
+      <path
+        d="M7.6 7.6L16.4 16.4M16.4 7.6L7.6 16.4"
+        stroke="currentColor"
+        strokeWidth="2"
+      />
+      <rect x="9.5" y="9.5" width="5" height="5" fill="currentColor" />
+    </svg>
+  );
+}

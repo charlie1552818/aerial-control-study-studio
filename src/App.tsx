@@ -31,7 +31,7 @@ import { MockExamBank, type BankTab } from './components/MockExamBank';
 import { PasswordGate } from './components/PasswordGate';
 import { ProofMapView } from './components/ProofMapView';
 import { ProvenanceDrawer } from './components/ProvenanceDrawer';
-import { ProgressRing, ToastNotice } from './components/UiPrimitives';
+import { BrandMarkIcon, ProgressRing, ToastNotice } from './components/UiPrimitives';
 
 function readInitialView(): AppView {
   if (typeof window === 'undefined') return 'mockbank';
@@ -348,12 +348,9 @@ export function App() {
         <div className="topbar__inner">
           <div className="brand-link" onClick={() => switchView('mockbank')} role="button" tabIndex={0}>
             <span className="brand-stamp" aria-hidden="true">
-              AC
+              <BrandMarkIcon />
             </span>
-            <span className="brand-copy">
-              <span className="brand-title">多旋翼与双臂空中操作证明及文献题库</span>
-              <span className="brand-sub">Aerial Control Study Studio | {PDF_CATALOG.length} Docs</span>
-            </span>
+            <span className="brand-title">无人机参数辨识</span>
           </div>
 
           <nav className="primary-tabs" role="tablist" aria-label="主功能导航">

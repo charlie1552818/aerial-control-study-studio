@@ -1,6 +1,6 @@
 /* Service Worker for Aerial Control Study Studio (PWA Offline Support) */
-const SHELL_CACHE = 'aerial-control-shell-v1';
-const RUNTIME_CACHE = 'aerial-control-runtime-v1';
+const SHELL_CACHE = 'aerial-control-shell-v2';
+const RUNTIME_CACHE = 'aerial-control-runtime-v2';
 
 const PRECACHE_URLS = [
   './',

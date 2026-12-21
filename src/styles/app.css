@@ -229,15 +229,15 @@ button:active:not(:disabled) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   flex-shrink: 0;
   background: var(--color-accent);
   color: var(--color-on-accent);
-  font-family: var(--font-mono);
-  font-weight: 600;
-  font-size: var(--text-13);
-  letter-spacing: 0.04em;
+}
+
+.brand-stamp svg {
+  display: block;
 }
 
 .brand-copy {
@@ -249,7 +249,7 @@ button:active:not(:disabled) {
 }
 
 .brand-title {
-  font-size: var(--text-15);
+  font-size: var(--text-16);
   font-weight: 700;
   letter-spacing: var(--tracking-display);
   white-space: nowrap;

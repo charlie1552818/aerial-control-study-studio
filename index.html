@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>无人机参数辨识</title>
+    <meta
+      name="description"
+      content="无人机参数辨识分步证明与文献题库，覆盖四篇多旋翼与双臂空中操作辨识控制主论文、七份经典开源教材讲义与二十七篇本地参考文献，支持原文高亮截图与加密 PDF 直读。"
+    />
+    <meta name="theme-color" content="#FFF6E6" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="无人机参数辨识" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=2" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png?v=2" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <script>
+      (function () {
+        try {
+          var BJ_OFFSET = 8 * 60 * 60 * 1000;
+          var now = Date.now();
+          var bj = new Date(now + BJ_OFFSET);
+          var y = bj.getUTCFullYear();
+          var m = String(bj.getUTCMonth() + 1).padStart(2, '0');
+          var d = String(bj.getUTCDate()).padStart(2, '0');
+          var dateKey = y + '-' + m + '-' + d;
+          var totalMin = bj.getUTCHours() * 60 + bj.getUTCMinutes();
+
+          var slotId = 'night';
+          if (totalMin >= 360 && totalMin < 750) slotId = 'am';
+          else if (totalMin >= 750 && totalMin < 825) slotId = 'nap';
+          else if (totalMin >= 825 && totalMin < 1080) slotId = 'pm';
+
+          var slotDateKey = dateKey;
+          if (slotId === 'night' && totalMin < 360) {
+            var prev = new Date(now + BJ_OFFSET - 86400000);
+            slotDateKey =
+              prev.getUTCFullYear() +
+              '-' +
+              String(prev.getUTCMonth() + 1).padStart(2, '0') +
+              '-' +
+              String(prev.getUTCDate()).padStart(2, '0');
+          }
+          var slotKey = slotDateKey + ':' + slotId;
+
+          var amTheme = null;
+          var dailyRaw = localStorage.getItem('aerial-control-study-daily-theme-v1');
+          if (dailyRaw) {
+            var daily = JSON.parse(dailyRaw);
+            if (daily && daily.dateKey === dateKey && (daily.amTheme === 'suncoast' || daily.amTheme === 'light')) {
+              amTheme = daily.amTheme;
+            }
+          }
+          if (!amTheme) {
+            amTheme = Math.random() < 0.5 ? 'suncoast' : 'light';
+            localStorage.setItem(
+              'aerial-control-study-daily-theme-v1',
+              JSON.stringify({ dateKey: dateKey, amTheme: amTheme })
+            );
+          }
+
+          var scheduled =
+            slotId === 'am'
+              ? amTheme
+              : slotId === 'nap'
+                ? 'suncoast-dark'
+                : slotId === 'pm'
+                  ? amTheme === 'suncoast'
+                    ? 'light'
+                    : 'suncoast'
+                  : 'dark';
+
+          var theme = scheduled;
+          var savedRaw = localStorage.getItem('aerial-control-study-theme-v1');
+          if (savedRaw && savedRaw.charAt(0) === '{') {
+            var parsed = JSON.parse(savedRaw);
+            if (
+              parsed &&
+              parsed.mode === 'manual' &&
+              parsed.slotKey === slotKey &&
+              (parsed.theme === 'suncoast' ||
+                parsed.theme === 'suncoast-dark' ||
+                parsed.theme === 'light' ||
+                parsed.theme === 'dark')
+            ) {
+              theme = parsed.theme;
+            }
+          }
+
+          document.documentElement.setAttribute('data-theme', theme);
+          var colors = {
+            suncoast: '#FFF6E6',
+            'suncoast-dark': '#141629',
+            light: '#ECE4D2',
+            dark: '#141311'
+          };
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta && colors[theme]) meta.setAttribute('content', colors[theme]);
+        } catch (e) {
+          document.documentElement.setAttribute('data-theme', 'suncoast');
+        }
+      })();
+    </script>
+    <script type="module" crossorigin src="./assets/index-CEY-NuRK.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/react-vendor-CI6SGl1L.js">
+    <link rel="modulepreload" crossorigin href="./assets/katex-vendor-io5NZ0Ct.js">
+    <link rel="modulepreload" crossorigin href="./assets/pdfjs-vendor-CtC9ZYfK.js">
+    <link rel="stylesheet" crossorigin href="./assets/katex-vendor-DxB02YXk.css">
+    <link rel="stylesheet" crossorigin href="./assets/index-CFVjm0f_.css">
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>

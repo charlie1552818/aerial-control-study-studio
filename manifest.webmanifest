@@ -1,0 +1,40 @@
+{
+  "id": "/aerial-control-study-studio/",
+  "name": "无人机参数辨识",
+  "short_name": "无人机参数辨识",
+  "description": "无人机参数辨识主论文、开源教材讲义与参考文献分步证明刷题工作台。",
+  "start_url": "/aerial-control-study-studio/?view=mockbank",
+  "scope": "/aerial-control-study-studio/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#FFF6E6",
+  "theme_color": "#FFF6E6",
+  "lang": "zh-CN",
+  "categories": ["education", "books", "productivity"],
+  "icons": [
+    {
+      "src": "/aerial-control-study-studio/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/aerial-control-study-studio/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/aerial-control-study-studio/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/aerial-control-study-studio/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

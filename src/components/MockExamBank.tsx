@@ -5,6 +5,7 @@ import {
   Award,
   Bookmark,
   BookOpen,
+  Camera,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -51,6 +52,7 @@ import {
   getSessionShuffleSalt,
   remapShuffledAnswerMarkdown,
 } from '../utils/optionShuffle';
+import { captureAndCopyQuestionImage, preloadScreenshotEngine } from '../utils/questionScreenshot';
 import { QuestionEvidenceBlock } from './QuestionEvidenceBlock';
 import { RichMathMarkdown } from './RichMathMarkdown';
 import {
@@ -441,6 +443,8 @@ export function MockExamBank({
   const [expandedSubId, setExpandedSubId] = useState<string | null>(null);
   const [mobileSheetOpen, setMobileSheetOpen] = useState<boolean>(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [capturingKey, setCapturingKey] = useState<string | null>(null);
+  const [capturedKey, setCapturedKey] = useState<string | null>(null);
   const [sessionSalt] = useState<number>(() => getSessionShuffleSalt());
   const [retryNonceMap, setRetryNonceMap] = useState<Record<string, number>>({});
   const [historyExpandedId, setHistoryExpandedId] = useState<string | null>(null);
@@ -476,11 +480,18 @@ export function MockExamBank({
 
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const quizAreaRef = useRef<HTMLDivElement | null>(null);
+  const questionCaptureRef = useRef<HTMLDivElement | null>(null);
+  const browseCardRefs = useRef<Record<string, HTMLElement | null>>({});
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
     window.setTimeout(() => setToastMsg(null), 2400);
   };
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => preloadScreenshotEngine(), 1200);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   const qById = useMemo(() => {
     const m = new Map<string, StudyQuestion>();
@@ -1268,6 +1279,34 @@ export function MockExamBank({
     } catch {
       showToast('复制失败，请检查浏览器剪贴板权限');
     }
+  };
+
+  const handleCaptureQuestionShot = (
+    targetEl: HTMLElement | null,
+    keyId: string,
+    fileLabel: string,
+  ) => {
+    if (!targetEl || capturingKey) return;
+    setCapturingKey(keyId);
+    // Call synchronously inside click handler so Promise-backed ClipboardItem keeps user-gesture activation
+    void captureAndCopyQuestionImage(targetEl, { fileName: fileLabel })
+      .then((res) => {
+        setCapturedKey(keyId);
+        window.setTimeout(() => {
+          setCapturedKey((prev) => (prev === keyId ? null : prev));
+        }, 2200);
+        if (res.method === 'clipboard') {
+          showToast('已截图并写入剪贴板，含题干、选项与作答且不含解析，可直接粘贴');
+        } else {
+          showToast('当前环境限制剪贴板写图，已自动下载不含解析的 PNG 截图');
+        }
+      })
+      .catch(() => {
+        showToast('截图生成失败，请刷新页面后重试');
+      })
+      .finally(() => {
+        setCapturingKey((prev) => (prev === keyId ? null : prev));
+      });
   };
 
   const openProvenance = (anchor: ProvenanceAnchor, initialMode: 'clip' | 'full') => {
@@ -2458,242 +2497,280 @@ export function MockExamBank({
 
                 return (
                   <section className="quiz-main" aria-label="当前单题作答区">
-                    {/* Question Meta Header */}
-                    <header className="quiz-card-head">
-                      <div className="badge-row">
-                        {browseReturnActive && bankTab === 'custom' && (
-                          <button
-                            type="button"
-                            className="btn btn--secondary btn--xs"
-                            onClick={() => {
-                              setBrowseReturnActive(false);
-                              setBankTab('browse');
-                            }}
-                          >
-                            <ArrowLeft size={13} aria-hidden="true" />
-                            <span>返回全库检索</span>
-                          </button>
-                        )}
-                        <span className="q-id mono">{currentQ.id}</span>
-                        <span className={`type-badge type-badge--${currentQ.type}`}>{currentQ.type}</span>
-                        <span className="section-chip">{currentQ.sectionTag}</span>
-                        <span className="meta-chip">{currentQ.proofNode}</span>
-                        <span className={`diff-badge diff-badge--${currentQ.difficulty}`}>
-                          {currentQ.difficulty}
-                        </span>
-                        <span className="badge mono">第 {currentRound} 轮</span>
-                      </div>
-
-                      <div className="btn-group">
-                        <button
-                          type="button"
-                          className={bookmarked ? 'icon-btn icon-btn--active' : 'icon-btn'}
-                          aria-pressed={bookmarked}
-                          aria-label={bookmarked ? '取消收藏该题' : '收藏该题'}
-                          title={bookmarked ? '已收藏，点击取消' : '收藏该题'}
-                          onClick={() =>
-                            onChangePractice((prev) => ({
-                              ...prev,
-                              bookmarkedKeys: { ...prev.bookmarkedKeys, [currentQ.id]: !prev.bookmarkedKeys[currentQ.id] },
-                            }))
-                          }
-                        >
-                          <Star size={16} fill={bookmarked ? 'currentColor' : 'none'} aria-hidden="true" />
-                        </button>
-                        <button
-                          type="button"
-                          className="icon-btn"
-                          aria-label="重置该题并重新作答"
-                          title="重置该题并重新乱序选项"
-                          onClick={handleResetCurrentQuestion}
-                        >
-                          <RotateCcw size={15} aria-hidden="true" />
-                        </button>
-                      </div>
-                    </header>
-
-                    {/* Framed Question Card */}
-                    <div className="role-card role-card--question">
-                      <div className="role-card__meta">
+                    {/* Capturable Question + Options + User Attempt Area (strictly excludes explanations & PDF clips) */}
+                    <div ref={questionCaptureRef} className="quiz-capture-scope">
+                      {/* Question Meta Header */}
+                      <header className="quiz-card-head">
                         <div className="badge-row">
-                          <span className="badge badge--ink mono">
-                            第 {safeIndex + 1} / {activeQuestions.length} 题
-                          </span>
-                          {currentShuffled && (
-                            <span className="badge">
-                              <Shuffle size={12} aria-hidden="true" />
-                              {currentShuffled.isShuffled ? '选项已乱序' : '原题顺序'}
-                            </span>
-                          )}
-                        </div>
-                        <span className="kbd-tip">快捷键：A-D / 1-4 作答 | ← / → 切题</span>
-                      </div>
-
-                      <h3 className="q-card__title">
-                        <RichMathMarkdown content={currentQ.title} inline />
-                      </h3>
-                      <div className="q-card__stem">
-                        <RichMathMarkdown content={currentQ.stemMarkdown} />
-                      </div>
-                    </div>
-
-                    {/* Selectable Option Cards (ds-exam-studio style) */}
-                    {mcq && currentShuffled && (
-                      <div className="option-list" role="group" aria-label="题目选项">
-                        {currentShuffled.entries.map(({ item: opt, originalKey, displayKey }) => {
-                          const isSelected = picked.includes(originalKey);
-                          const isAns = currentQ.answerKeys.includes(originalKey);
-                          let cls = 'option-card';
-                          if (submitted) cls += ' option-card--locked';
-                          if (showAns && isAns) cls += ' option-card--correct';
-                          else if (showAns && isSelected && !isAns) cls += ' option-card--wrong';
-                          else if (isSelected) cls += ' option-card--selected';
-
-                          return (
-                            <button
-                              key={`${currentQ.id}-${originalKey}-${displayKey}`}
-                              type="button"
-                              className={cls}
-                              disabled={submitted}
-                              aria-pressed={isSelected}
-                              onClick={() => handlePickOption(currentQ, originalKey)}
-                            >
-                              <span className="option-card__bubble">{displayKey}</span>
-                              <span className="option-card__text">
-                                <RichMathMarkdown content={opt.text} inline />
-                              </span>
-                              {showAns && isAns && (
-                                <span className="option-card__status option-card__status--ok">
-                                  <CheckCircle2 size={18} aria-hidden="true" />
-                                  <span className="visually-hidden">正确答案</span>
-                                </span>
-                              )}
-                              {showAns && isSelected && !isAns && (
-                                <span className="option-card__status option-card__status--err">
-                                  <XCircle size={18} aria-hidden="true" />
-                                  <span className="visually-hidden">错误选项</span>
-                                </span>
-                              )}
-                            </button>
-                          );
-                        })}
-
-                        {submitted && (
-                          <div className="option-lock-bar" role="status">
-                            <span
-                              className={
-                                gradeNow === 'correct'
-                                  ? 'badge badge--success'
-                                  : gradeNow === 'wrong'
-                                    ? 'badge badge--error'
-                                    : 'badge'
-                              }
-                            >
-                              {gradeNow === 'correct'
-                                ? `回答正确 | 所选 ${selDisplayLabels.join('')}`
-                                : gradeNow === 'wrong'
-                                  ? `回答有误 | 所选 ${selDisplayLabels.join('')} | 正确答案 ${ansDisplayLabels.join('')}，已自动加入错题本`
-                                  : '该题已提交锁定'}
-                            </span>
+                          {browseReturnActive && bankTab === 'custom' && (
                             <button
                               type="button"
-                              className="btn btn--ghost btn--xs"
-                              onClick={handleResetCurrentQuestion}
-                            >
-                              <RotateCcw size={13} aria-hidden="true" />
-                              <span>重做该题</span>
-                            </button>
-                          </div>
-                        )}
-
-                        {!submitted && (isMulti || quizRuleMode === 'exam') && (
-                          <div className="q-mcq-submit">
-                            <button
-                              type="button"
-                              className="btn btn--primary btn--sm"
-                              disabled={picked.length === 0}
-                              onClick={() => handleSubmitSingleMcq(currentQ)}
-                            >
-                              {isMulti
-                                ? `提交多选答案 已选 ${selDisplayLabels.join('') || '无'}`
-                                : '立即判分该题'}
-                            </button>
-                            {quizRuleMode === 'exam' && (
-                              <span className="q-hint">整卷模考模式下也可切下一题，最后统一交卷</span>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {/* Subjective Proof / Diagnostic Area */}
-                    {!mcq && (() => {
-                      const draftVal = practice.selfDrafts[currentQ.id] ?? '';
-                      const hasDraft = draftVal.trim().length > 0;
-                      const isDone = Boolean(rating) || Boolean(practice.doneKeys[currentQ.id]) || hasDraft || showAns;
-                      return (
-                        <div className="practice-draft-wrap">
-                          <div className="practice-draft-head">
-                            <span className="section-hint">
-                              主观推导与实验诊断作答区，输入草稿后自动在右侧答题卡标注已作答
-                            </span>
-                            {rating === 'mastered' ? (
-                              <span className="badge badge--success">✓ 已掌握</span>
-                            ) : rating === 'fuzzy' ? (
-                              <span className="badge badge--warning">~ 有点模糊</span>
-                            ) : rating === 'missed' ? (
-                              <span className="badge badge--error">✕ 不会并已加入错题本</span>
-                            ) : isDone ? (
-                              <span className="badge badge--accent">✎ 已作答，可点击下方自评掌握度</span>
-                            ) : null}
-                          </div>
-                          <textarea
-                            className="textarea"
-                            rows={4}
-                            placeholder="写下你的证明引理步骤、不等式放缩过程或真机补测方案，内容自动保存在本地浏览器…"
-                            value={draftVal}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              onChangePractice((prev) => ({
-                                ...prev,
-                                selfDrafts: { ...prev.selfDrafts, [currentQ.id]: val },
-                              }));
-                            }}
-                          />
-                          <div className="practice-draft-actions">
-                            <button
-                              type="button"
-                              className="btn btn--primary btn--sm"
+                              className="btn btn--secondary btn--xs"
+                              data-capture-ignore="true"
                               onClick={() => {
-                                const nextOpen = !showAns;
-                                setShowAnswerMap((m) => ({ ...m, [currentQ.id]: nextOpen }));
-                                if (nextOpen) {
-                                  onChangePractice((prev) => ({
-                                    ...prev,
-                                    doneKeys: { ...prev.doneKeys, [currentQ.id]: true },
-                                  }));
-                                }
+                                setBrowseReturnActive(false);
+                                setBankTab('browse');
                               }}
                             >
-                              <Eye size={14} aria-hidden="true" />
-                              <span>{showAns ? '隐藏标准解答' : '查看标准解答与完整步骤'}</span>
+                              <ArrowLeft size={13} aria-hidden="true" />
+                              <span>返回全库检索</span>
                             </button>
-                            <div className="btn-group">
-                              {(['mastered', 'fuzzy', 'missed'] as SelfRating[]).map((r) => (
-                                <button
-                                  key={r}
-                                  type="button"
-                                  className={rating === r ? 'chip chip--active chip--sm' : 'chip chip--sm'}
-                                  onClick={() => handleRateOpen(currentQ, r)}
-                                >
-                                  {RATING_LABELS[r]}
-                                </button>
-                              ))}
+                          )}
+                          <span className="q-id mono">{currentQ.id}</span>
+                          <span className={`type-badge type-badge--${currentQ.type}`}>{currentQ.type}</span>
+                          <span className="section-chip">{currentQ.sectionTag}</span>
+                          <span className="meta-chip">{currentQ.proofNode}</span>
+                          <span className={`diff-badge diff-badge--${currentQ.difficulty}`}>
+                            {currentQ.difficulty}
+                          </span>
+                          <span className="badge mono">第 {currentRound} 轮</span>
+                        </div>
+
+                        <div className="btn-group" data-capture-ignore="true">
+                          <button
+                            type="button"
+                            className={
+                              capturedKey === currentQ.id
+                                ? 'btn btn--success btn--xs btn--capture'
+                                : 'btn btn--secondary btn--xs btn--capture'
+                            }
+                            disabled={capturingKey === currentQ.id}
+                            aria-label="截图题目、选项与我的作答并复制到剪贴板，不含解析"
+                            title="截图题目、选项与我的作答且不含解析，写入剪贴板后可直接粘贴"
+                            onClick={() =>
+                              handleCaptureQuestionShot(
+                                questionCaptureRef.current,
+                                currentQ.id,
+                                `无人机参数辨识_${currentQ.id}`,
+                              )
+                            }
+                          >
+                            {capturedKey === currentQ.id ? (
+                              <Check size={14} aria-hidden="true" />
+                            ) : (
+                              <Camera size={14} aria-hidden="true" />
+                            )}
+                            <span>
+                              {capturingKey === currentQ.id
+                                ? '截图中…'
+                                : capturedKey === currentQ.id
+                                  ? '已复制图片'
+                                  : '截图复制'}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            className={bookmarked ? 'icon-btn icon-btn--active' : 'icon-btn'}
+                            aria-pressed={bookmarked}
+                            aria-label={bookmarked ? '取消收藏该题' : '收藏该题'}
+                            title={bookmarked ? '已收藏，点击取消' : '收藏该题'}
+                            onClick={() =>
+                              onChangePractice((prev) => ({
+                                ...prev,
+                                bookmarkedKeys: { ...prev.bookmarkedKeys, [currentQ.id]: !prev.bookmarkedKeys[currentQ.id] },
+                              }))
+                            }
+                          >
+                            <Star size={16} fill={bookmarked ? 'currentColor' : 'none'} aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            aria-label="重置该题并重新作答"
+                            title="重置该题并重新乱序选项"
+                            onClick={handleResetCurrentQuestion}
+                          >
+                            <RotateCcw size={15} aria-hidden="true" />
+                          </button>
+                        </div>
+                      </header>
+
+                      {/* Framed Question Card */}
+                      <div className="role-card role-card--question">
+                        <div className="role-card__meta">
+                          <div className="badge-row">
+                            <span className="badge badge--ink mono">
+                              第 {safeIndex + 1} / {activeQuestions.length} 题
+                            </span>
+                            {currentShuffled && (
+                              <span className="badge">
+                                <Shuffle size={12} aria-hidden="true" />
+                                {currentShuffled.isShuffled ? '选项已乱序' : '原题顺序'}
+                              </span>
+                            )}
+                          </div>
+                          <span className="kbd-tip" data-capture-ignore="true">
+                            快捷键：A-D / 1-4 作答 | ← / → 切题
+                          </span>
+                        </div>
+
+                        <h3 className="q-card__title">
+                          <RichMathMarkdown content={currentQ.title} inline />
+                        </h3>
+                        <div className="q-card__stem">
+                          <RichMathMarkdown content={currentQ.stemMarkdown} />
+                        </div>
+                      </div>
+
+                      {/* Selectable Option Cards (ds-exam-studio style) */}
+                      {mcq && currentShuffled && (
+                        <div className="option-list" role="group" aria-label="题目选项">
+                          {currentShuffled.entries.map(({ item: opt, originalKey, displayKey }) => {
+                            const isSelected = picked.includes(originalKey);
+                            const isAns = currentQ.answerKeys.includes(originalKey);
+                            let cls = 'option-card';
+                            if (submitted) cls += ' option-card--locked';
+                            if (showAns && isAns) cls += ' option-card--correct';
+                            else if (showAns && isSelected && !isAns) cls += ' option-card--wrong';
+                            else if (isSelected) cls += ' option-card--selected';
+
+                            return (
+                              <button
+                                key={`${currentQ.id}-${originalKey}-${displayKey}`}
+                                type="button"
+                                className={cls}
+                                disabled={submitted}
+                                aria-pressed={isSelected}
+                                onClick={() => handlePickOption(currentQ, originalKey)}
+                              >
+                                <span className="option-card__bubble">{displayKey}</span>
+                                <span className="option-card__text">
+                                  <RichMathMarkdown content={opt.text} inline />
+                                </span>
+                                {showAns && isAns && (
+                                  <span className="option-card__status option-card__status--ok">
+                                    <CheckCircle2 size={18} aria-hidden="true" />
+                                    <span className="visually-hidden">正确答案</span>
+                                  </span>
+                                )}
+                                {showAns && isSelected && !isAns && (
+                                  <span className="option-card__status option-card__status--err">
+                                    <XCircle size={18} aria-hidden="true" />
+                                    <span className="visually-hidden">错误选项</span>
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })}
+
+                          {submitted && (
+                            <div className="option-lock-bar" role="status">
+                              <span
+                                className={
+                                  gradeNow === 'correct'
+                                    ? 'badge badge--success'
+                                    : gradeNow === 'wrong'
+                                      ? 'badge badge--error'
+                                      : 'badge'
+                                }
+                              >
+                                {gradeNow === 'correct'
+                                  ? `回答正确 | 所选 ${selDisplayLabels.join('')}`
+                                  : gradeNow === 'wrong'
+                                    ? `回答有误 | 所选 ${selDisplayLabels.join('')} | 正确答案 ${ansDisplayLabels.join('')}，已自动加入错题本`
+                                    : '该题已提交锁定'}
+                              </span>
+                              <button
+                                type="button"
+                                className="btn btn--ghost btn--xs"
+                                data-capture-ignore="true"
+                                onClick={handleResetCurrentQuestion}
+                              >
+                                <RotateCcw size={13} aria-hidden="true" />
+                                <span>重做该题</span>
+                              </button>
+                            </div>
+                          )}
+
+                          {!submitted && (isMulti || quizRuleMode === 'exam') && (
+                            <div className="q-mcq-submit" data-capture-ignore="true">
+                              <button
+                                type="button"
+                                className="btn btn--primary btn--sm"
+                                disabled={picked.length === 0}
+                                onClick={() => handleSubmitSingleMcq(currentQ)}
+                              >
+                                {isMulti
+                                  ? `提交多选答案 已选 ${selDisplayLabels.join('') || '无'}`
+                                  : '立即判分该题'}
+                              </button>
+                              {quizRuleMode === 'exam' && (
+                                <span className="q-hint">整卷模考模式下也可切下一题，最后统一交卷</span>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Subjective Proof / Diagnostic Area */}
+                      {!mcq && (() => {
+                        const draftVal = practice.selfDrafts[currentQ.id] ?? '';
+                        const hasDraft = draftVal.trim().length > 0;
+                        const isDone = Boolean(rating) || Boolean(practice.doneKeys[currentQ.id]) || hasDraft || showAns;
+                        return (
+                          <div className="practice-draft-wrap">
+                            <div className="practice-draft-head">
+                              <span className="section-hint">
+                                主观推导与实验诊断作答区，输入草稿后自动在右侧答题卡标注已作答
+                              </span>
+                              {rating === 'mastered' ? (
+                                <span className="badge badge--success">✓ 已掌握</span>
+                              ) : rating === 'fuzzy' ? (
+                                <span className="badge badge--warning">~ 有点模糊</span>
+                              ) : rating === 'missed' ? (
+                                <span className="badge badge--error">✕ 不会并已加入错题本</span>
+                              ) : isDone ? (
+                                <span className="badge badge--accent">✎ 已作答，可点击下方自评掌握度</span>
+                              ) : null}
+                            </div>
+                            <textarea
+                              className="textarea"
+                              rows={4}
+                              placeholder="写下你的证明引理步骤、不等式放缩过程或真机补测方案，内容自动保存在本地浏览器…"
+                              value={draftVal}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                onChangePractice((prev) => ({
+                                  ...prev,
+                                  selfDrafts: { ...prev.selfDrafts, [currentQ.id]: val },
+                                }));
+                              }}
+                            />
+                            <div className="practice-draft-actions" data-capture-ignore="true">
+                              <button
+                                type="button"
+                                className="btn btn--primary btn--sm"
+                                onClick={() => {
+                                  const nextOpen = !showAns;
+                                  setShowAnswerMap((m) => ({ ...m, [currentQ.id]: nextOpen }));
+                                  if (nextOpen) {
+                                    onChangePractice((prev) => ({
+                                      ...prev,
+                                      doneKeys: { ...prev.doneKeys, [currentQ.id]: true },
+                                    }));
+                                  }
+                                }}
+                              >
+                                <Eye size={14} aria-hidden="true" />
+                                <span>{showAns ? '隐藏标准解答' : '查看标准解答与完整步骤'}</span>
+                              </button>
+                              <div className="btn-group">
+                                {(['mastered', 'fuzzy', 'missed'] as SelfRating[]).map((r) => (
+                                  <button
+                                    key={r}
+                                    type="button"
+                                    className={rating === r ? 'chip chip--active chip--sm' : 'chip chip--sm'}
+                                    onClick={() => handleRateOpen(currentQ, r)}
+                                  >
+                                    {RATING_LABELS[r]}
+                                  </button>
+                                ))}
+                              </div>
                             </div>
                           </div>
-                        </div>
-                      );
-                    })()}
+                        );
+                      })()}
+                    </div>
 
                     {/* Mid Action Row: Peek Answer + Personal Note + Tutor Prompt */}
                     <div className="q-card__midbar">
@@ -3112,55 +3189,117 @@ export function MockExamBank({
             />
           ) : (
             <div className="result-stack">
-              {browseList.slice((browsePage - 1) * 20, browsePage * 20).map((q) => (
-                <article key={q.id} className="result-card">
-                  <div className="browse-card-head">
-                    <div className="badge-row">
-                      <span className="q-id mono">{q.id}</span>
-                      <span className={`type-badge type-badge--${q.type}`}>{q.type}</span>
-                      <span className="section-chip">{q.sectionTag}</span>
-                      <span className="meta-chip">{q.proofNode}</span>
-                      {q.answerKeys.length > 0 && (
-                        <span className="badge badge--success">标答 {q.answerKeys.join('')}</span>
-                      )}
-                      {isCurrentlyWrong(q, practice) && <span className="badge badge--error">错题</span>}
-                    </div>
-                    <div className="btn-group">
-                      {q.provenance[0] && (
+              {browseList.slice((browsePage - 1) * 20, browsePage * 20).map((q) => {
+                const pickedKeys = practice.selectedOptions[q.id] ?? [];
+                const savedDraft = (practice.selfDrafts[q.id] ?? '').trim();
+                const savedRating = practice.selfRatings[q.id];
+                const browseShotKey = `browse-${q.id}`;
+                return (
+                  <article
+                    key={q.id}
+                    ref={(el) => {
+                      browseCardRefs.current[q.id] = el;
+                    }}
+                    className="result-card"
+                  >
+                    <div className="browse-card-head">
+                      <div className="badge-row">
+                        <span className="q-id mono">{q.id}</span>
+                        <span className={`type-badge type-badge--${q.type}`}>{q.type}</span>
+                        <span className="section-chip">{q.sectionTag}</span>
+                        <span className="meta-chip">{q.proofNode}</span>
+                        {q.answerKeys.length > 0 && (
+                          <span className="badge badge--success" data-capture-ignore="true">
+                            标答 {q.answerKeys.join('')}
+                          </span>
+                        )}
+                        {isCurrentlyWrong(q, practice) && <span className="badge badge--error">错题</span>}
+                      </div>
+                      <div className="btn-group" data-capture-ignore="true">
                         <button
                           type="button"
-                          className="btn btn--secondary btn--xs"
-                          onClick={() => openProvenance(q.provenance[0], 'full')}
+                          className={
+                            capturedKey === browseShotKey
+                              ? 'btn btn--success btn--xs btn--capture'
+                              : 'btn btn--secondary btn--xs btn--capture'
+                          }
+                          disabled={capturingKey === browseShotKey}
+                          title="截图题干、选项与我的作答并复制到剪贴板，不含标答与解析"
+                          onClick={() =>
+                            handleCaptureQuestionShot(
+                              browseCardRefs.current[q.id] ?? null,
+                              browseShotKey,
+                              `无人机参数辨识_${q.id}`,
+                            )
+                          }
                         >
-                          <BookOpen size={12} aria-hidden="true" />
-                          <span>打开溯源 p.{q.provenance[0].page}</span>
+                          {capturedKey === browseShotKey ? (
+                            <Check size={12} aria-hidden="true" />
+                          ) : (
+                            <Camera size={12} aria-hidden="true" />
+                          )}
+                          <span>
+                            {capturingKey === browseShotKey
+                              ? '截图中…'
+                              : capturedKey === browseShotKey
+                                ? '已复制'
+                                : '截图复制'}
+                          </span>
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        className="btn btn--primary btn--xs"
-                        onClick={() => handleDrillIds([q.id], `单题精练 ${q.id}`, true)}
-                      >
-                        <Play size={12} aria-hidden="true" />
-                        <span>单题精练</span>
-                      </button>
+                        {q.provenance[0] && (
+                          <button
+                            type="button"
+                            className="btn btn--secondary btn--xs"
+                            onClick={() => openProvenance(q.provenance[0], 'full')}
+                          >
+                            <BookOpen size={12} aria-hidden="true" />
+                            <span>打开溯源 p.{q.provenance[0].page}</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="btn btn--primary btn--xs"
+                          onClick={() => handleDrillIds([q.id], `单题精练 ${q.id}`, true)}
+                        >
+                          <Play size={12} aria-hidden="true" />
+                          <span>单题精练</span>
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                  <h4 className="q-card__title">
-                    <RichMathMarkdown content={q.title} inline />
-                  </h4>
-                  <RichMathMarkdown content={q.stemMarkdown} />
-                  {q.options.length > 0 && (
-                    <div className="browse-opts">
-                      {q.options.map((o) => (
-                        <span key={o.key} className="browse-opt-pill">
-                          <strong>{o.key}.</strong> <RichMathMarkdown content={o.text} inline />
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </article>
-              ))}
+                    <h4 className="q-card__title">
+                      <RichMathMarkdown content={q.title} inline />
+                    </h4>
+                    <RichMathMarkdown content={q.stemMarkdown} />
+                    {q.options.length > 0 && (
+                      <div className="browse-opts">
+                        {q.options.map((o) => {
+                          const isPicked = pickedKeys.includes(o.key);
+                          return (
+                            <span
+                              key={o.key}
+                              className={isPicked ? 'browse-opt-pill browse-opt-pill--picked' : 'browse-opt-pill'}
+                            >
+                              <strong>{o.key}.</strong> <RichMathMarkdown content={o.text} inline />
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
+                    {(pickedKeys.length > 0 || savedDraft.length > 0 || savedRating) && (
+                      <div className="browse-attempt-bar">
+                        <span className="badge badge--accent">我的作答</span>
+                        {pickedKeys.length > 0 && (
+                          <span className="mono">已选：{pickedKeys.slice().sort().join('')}</span>
+                        )}
+                        {savedRating && <span className="badge">{RATING_LABELS[savedRating]}</span>}
+                        {savedDraft.length > 0 && (
+                          <div className="browse-attempt-bar__draft">{savedDraft}</div>
+                        )}
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
             </div>
           )}
         </div>
